@@ -1,0 +1,142 @@
+services:
+  mysql:
+    image: mysql:8.0
+    container_name: desa_mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: root_desa_password
+      MYSQL_DATABASE: db_desa
+      MYSQL_USER: desa_user
+      MYSQL_PASSWORD: desa_pass123
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./mysql/init:/docker-entrypoint-initdb.d
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    networks:
+      - desa_net
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-uroot", "-proot_desa_password"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  proxysql:
+    image: proxysql/proxysql:2.6.2
+    container_name: desa_proxysql
+    restart: unless-stopped
+    ports:
+      - "6033:6033"
+      - "6032:6032"
+    volumes:
+      - ./proxysql/proxysql.cnf:/etc/proxysql.cnf
+    depends_on:
+      mysql:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    networks:
+      - desa_net
+
+
+
+  web:
+
+    build: ./app
+
+    container_name: desa_web
+
+    restart: unless-stopped
+
+    ports:
+
+      - "8080:80"
+
+    environment:
+
+      DB_HOST: proxysql
+
+      DB_PORT: 6033
+
+      DB_NAME: db_desa
+
+      DB_USER: desa_user
+
+      DB_PASS: desa_pass123
+
+    depends_on:
+
+      - proxysql
+
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    networks:
+
+      - desa_net
+
+
+
+  netdata:
+
+    image: netdata/netdata:stable
+
+    container_name: desa_monitoring
+
+    restart: unless-stopped
+
+    ports:
+
+      - "19999:19999"
+
+    cap_add:
+
+      - SYS_PTRACE
+
+      - SYS_ADMIN
+
+    security_opt:
+
+      - apparmor:unconfined
+
+    volumes:
+
+      - /:/host/root:ro
+
+      - /sys:/host/sys:ro
+
+      - /etc/os-release:/host/etc/os-release:ro
+
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+    networks:
+
+      - desa_net
+
+
+
+volumes:
+
+  mysql_data:
+
+
+
+networks:
+
+  desa_net:
+
+    driver: bridge
+
